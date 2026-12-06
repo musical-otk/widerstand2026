@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>정산판 굽기 (배포 안 됨)</title>
+<!--
+  정산판(recap.html)의 '변하지 않는 부분'을 그림으로 굽는 틀. 배포되지 않는다(_ 접두사).
+  scripts/bake_recap.mjs 가 이 페이지를 headless Edge 로 2배로 열어
+    recap/img/static.jpg — 배경·머리 글귀·로고·배역명·사진·배우 이름·'/ 전체'·빈 막대·TOTAL·1F/2F·STAGE·빈 좌석·MOST SEEN 라벨·바닥 글귀 (2400×3000)
+    recap/layout.json    — 기간·숫자·막대·좌석 색·TOTAL·MOST SEEN 값처럼 바뀌는 것을 그릴 자리 + 그림 버전 해시
+  를 만든다. recap.html 은 그 위에 바뀌는 것만 canvas 로 그린다.
+  디자인 원본: _recap_design/recap-wd-A2.html (승인안). 이 틀은 그 시안의 CSS·배치를 그대로 쓰고,
+  바뀌는 글자는 같은 자리에 숨긴 채(visibility:hidden) 두어 바닥선·끝 좌표만 잰다.
+
+  다시 굽기: 사진(_recap_src/photos)·스케줄(schedule.json → '/ 전체')·배우가 바뀌면
+      node scripts/bake_recap.mjs
+  배우가 새로 들어오면 부분 글꼴에 이름 글자가 없을 수 있다 — python scripts/make_recap_fonts.py 로 다시 자른다.
+-->
+<style>
+@font-face { font-family: 'Gowun Batang'; src: url('recap/fonts/GowunBatang-Regular.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Gowun Batang'; src: url('recap/fonts/GowunBatang-Bold.woff2') format('woff2'); font-weight: 700; }
+@font-face { font-family: 'EB Garamond'; src: url('recap/fonts/EBGaramond-Medium.woff2') format('woff2'); font-weight: 500; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('recap/fonts/CormorantGaramond-Medium.woff2') format('woff2'); font-weight: 500; font-style: normal; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('recap/fonts/CormorantGaramond-MediumItalic.woff2') format('woff2'); font-weight: 500; font-style: italic; }
+@font-face { font-family: 'Cormorant SC'; src: url('recap/fonts/CormorantSC-SemiBold.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: 'Pinyon Script'; src: url('recap/fonts/PinyonScript-Regular.woff2') format('woff2'); font-weight: 400; }
+
+/* ── 여기부터 시안(recap-wd-A2.html) CSS 그대로 ── */
+:root{--paper:#E8DCC6;--ink:#2A211B;--ink2:#6E5F50;--ink3:#9A8A76;--data:#6B2A22;--band:#4B3426;--cream:#ECE0CC;--cream2:#B9A68D;--gold:#C9A46A;}
+body{margin:0;background:#555}
+#card{font-variant-numeric:lining-nums;width:1200px;height:1500px;position:relative;overflow:hidden;font-family:'Gowun Batang';color:var(--ink);
+ background:url(_recap_src/bg.jpg) 0 0/1200px 1500px;}
+.head{position:absolute;top:44px;left:0;right:0;text-align:center}
+.tag{font-size:19px;letter-spacing:.5em;color:var(--ink2);margin-left:.5em}
+.tag b{font-weight:400;letter-spacing:0;margin:0 14px;color:var(--ink3)}
+.logo{display:block;margin:16px auto 0;width:330px}
+.period{margin-top:10px;font:500 22px 'Cormorant Garamond';letter-spacing:.18em;color:var(--ink2)}
+.grid{position:absolute;top:300px;left:60px;width:1080px;display:grid;grid-template-columns:repeat(6,164px);column-gap:19.2px}
+.col .rk{font-size:17px;font-weight:700;text-align:center;white-space:nowrap;letter-spacing:.02em}
+.col .re{font:italic 500 15px 'Cormorant Garamond';text-align:center;color:var(--ink2);margin-top:1px;white-space:nowrap}
+.col .rl{height:1px;background:rgba(42,33,27,.28);margin:9px 0 10px}
+.cell{margin-bottom:18px}
+.ph{width:164px;height:190px;background-size:170%;background-position:50% 13%;filter:saturate(.8) contrast(.98);box-shadow:0 0 0 1px rgba(42,33,27,.25)}
+.meta{display:flex;align-items:baseline;justify-content:space-between;margin-top:7px}
+.nm{font-size:16px;white-space:nowrap}
+.ct{font:500 28px/1 'EB Garamond';color:var(--data)}
+.ct small{font:500 14px 'EB Garamond';color:var(--ink3);margin-left:2px}
+.bar{height:2px;background:rgba(42,33,27,.14);margin-top:5px}.bar i{display:block;height:2px;background:var(--data)}
+.band{position:absolute;left:0;right:0;top:1171px;height:226px;color:var(--cream)}
+.wm{position:absolute;left:24px;bottom:-40px;font:96px 'Pinyon Script';color:rgba(236,224,204,.07);white-space:nowrap}
+.tot{position:absolute;left:60px;top:34px}
+.tot .k{font:600 15px 'Cormorant SC';letter-spacing:.3em;color:var(--cream2)}
+.tot .n{font:500 112px/1 'EB Garamond';color:var(--gold);margin-top:0}
+.tot .n small{font:500 30px 'Gowun Batang';color:var(--cream2);margin-left:8px}
+.maps{position:absolute;right:60px;top:22px;display:flex;gap:48px;align-items:flex-start}
+.mapb .hdr{display:flex;align-items:center;height:12px;margin-bottom:6px}.mapb .k{width:16px;font:600 11px 'Cormorant SC';letter-spacing:.05em;color:var(--cream2)}
+.smap .srow{display:flex;align-items:center;height:12.5px}
+.smap .slab{width:16px;font:11px 'Cormorant Garamond';color:var(--cream2)}
+.smap .sblk{display:flex}
+.smap i{width:10px;height:10px;margin-right:2.5px;border-radius:1px}
+.smap b{display:block}
+.stage{flex:1;height:12px;background:rgba(236,224,204,.08);font:600 9px/12px 'Cormorant SC';letter-spacing:.4em;text-align:center;color:var(--cream2)}
+.foot{position:absolute;left:60px;right:60px;top:1432px;display:flex;justify-content:space-between;align-items:baseline}
+.foot .q{font:italic 500 24px 'Cormorant Garamond';color:var(--ink2)}
+.ms{position:absolute;right:60px;bottom:24px;text-align:right}.ms .k{font:600 13px 'Cormorant SC';letter-spacing:.3em;color:var(--cream2);margin-bottom:8px}.ms .v{font-size:22px;color:var(--cream)}.ms .v em{font:500 34px/1 'EB Garamond';color:var(--gold);font-style:normal;margin-left:10px}
+.foot .cr{font:500 15px 'Cormorant Garamond';color:var(--ink3);letter-spacing:.1em}
+/* ── 시안 CSS 끝 ── */
+
+/* 굽기 전용: 바뀌는 글자는 자리만 차지하고 그리지 않는다. .bl = 바닥선 표시(높이 0 인라인 블록의 아래 = 글자 바닥선) */
+.hide{visibility:hidden}
+.bl{display:inline-block;width:0;height:0;vertical-align:baseline}
+</style>
+</head>
+<body>
+<div id="card">
+ <div class="head">
+  <div class="tag"><b>⚔</b>선택의 검을 들어<b>⚔</b></div>
+  <img class="logo" src="_recap_src/logo.png">
+  <div class="period" id="period"><span class="bl"></span><span class="hide" id="period-sample">1938. 07. 25 — 1938. 10. 11</span></div>
+ </div>
+ <div class="grid" id="grid"></div>
+ <div class="band"><div class="wm">Widerstand</div>
+  <div class="tot"><div class="k">TOTAL</div><div class="n" id="tot"><span class="bl"></span><span class="hide">28<small>회</small></span></div></div>
+  <div class="maps" id="maps"></div><div class="ms"><div class="k">MOST SEEN</div><div class="v" id="most"><span class="bl"></span><span class="hide">아벨 루터 · 이한솔<em>15</em></span></div></div>
+ </div>
+ <div class="foot"><div class="q">En garde, prêt… Allez!</div><div class="cr">MUSICAL WIDERSTAND 2026 · mu:di</div></div>
+</div>
+<script>
+// 배역·배우·사진 — 공식 표기 그대로 (시안 demo.js 와 같음). 사진 순서 = 배우 순서
+const ROLES = [
+  { key:'magnus',  ko:'매그너스 볼커',   en:'Magnus Volker',     actors:['최석진','한상훈','황순종'], p:[167,168,169] },
+  { key:'abel',    ko:'아벨 루터',       en:'Abel Luther',       actors:['박정원','이한솔','강병훈'], p:[170,171,172] },
+  { key:'fredrick',ko:'프레드릭 칼',     en:'Friederich Kahl',   actors:['김도현','김방언','김준식'], p:[173,174,175] },
+  { key:'hagen',   ko:'하겐 악스만',     en:'Hagen Axmann',      actors:['조모세','김지웅','황건우'], p:[176,177,178] },
+  { key:'jasper',  ko:'재스퍼 뮐러',     en:'Jasper Müller',     actors:['김태환','최기정','김도민'], p:[179,180,181] },
+  { key:'claire',  ko:'라인하르트 클레어', en:'Reinhardt Klehr',  actors:['김보현','이형훈','고철순'], p:[182,183,184] },
+];
+// 좌석 배치 — index.html 의 SEAT_PLAN 과 같아야 한다
+const SEAT_PLAN = {
+  '1층': { rows:['A','B','C','D','F','G','H','I','J','K','L','M','N'], gapAfter:'D', def:{
+    A:{l:[1,4],m:[5,16],r:[17,20]},B:{l:[1,4],m:[5,16],r:[17,20]},C:{l:[1,4],m:[5,16],r:[17,20]},D:{l:[1,4],m:[5,15],r:[16,19]},
+    F:{l:null,m:[1,12],r:[13,16]},G:{l:[1,1],m:[2,13],r:[14,17]},H:{l:[1,1],m:[2,13],r:[14,17]},I:{l:[1,1],m:[2,13],r:[14,17]},
+    J:{l:[1,4],m:[5,16],r:[17,20]},K:{l:[1,4],m:[5,16],r:[17,20]},L:{l:[1,4],m:[5,16],r:[17,20]},M:{l:[1,4],m:[5,16],r:[17,20]},N:{l:[1,8],m:null,r:[9,19]} } },
+  '2층': { rows:['B','C','D','E','F','G'], gapAfter:null, def:{
+    B:{l:[1,5],m:[6,14],r:[15,18]},C:{l:[1,4],m:[5,13],r:[14,17]},D:{l:[1,4],m:[5,13],r:[14,17]},E:{l:[1,4],m:[5,13],r:[14,17]},F:{l:[1,4],m:[5,13],r:[14,17]},G:{merged:[1,17]} } }
+};
+const EMPTY_SEAT = 'rgba(236,224,204,.13)';
+
+// 좌석도 (시안 demo.js seatMap 그대로 — 빈 칸만 그리고 각 칸에 data-k 를 단다)
+function seatMap(floor, c, g){
+  const P=SEAT_PLAN[floor]; const wrap=document.createElement('div'); wrap.className='smap';
+  const sec=(k)=>{let m=0;P.rows.forEach(r=>{const d=P.def[r];if(d.merged||!d.m)return;const s=d[k];if(s)m=Math.max(m,s[1]-s[0]+1);});return m;};
+  const W={l:sec('l'),m:sec('m'),r:sec('r')};
+  P.rows.forEach(r=>{
+    const row=document.createElement('div');row.className='srow';
+    const lab=document.createElement('span');lab.className='slab';lab.textContent=r;row.appendChild(lab);
+    const d=P.def[r];
+    const cell=(n)=>{const e=document.createElement('i');e.dataset.k=`${floor}-${r}-${n}`;e.style.background=EMPTY_SEAT;return e;};
+    if(!d.merged&&!d.m){const box=document.createElement('div');box.className='sblk';box.style.width=((W.l+W.m+W.r)*(c+g)+2*c)+'px';box.style.justifyContent='center';for(let n=d.l[0];n<=d.l[1];n++)box.appendChild(cell(n));const gp=document.createElement('b');gp.style.width=c+'px';box.appendChild(gp);for(let n=d.r[0];n<=d.r[1];n++)box.appendChild(cell(n));row.appendChild(box);}
+    else if(d.merged){const box=document.createElement('div');box.className='sblk';box.style.width=((W.l+W.m+W.r)*(c+g)+2*c)+'px';box.style.justifyContent='center';for(let n=d.merged[0];n<=d.merged[1];n++)box.appendChild(cell(n));row.appendChild(box);}
+    else ['l','m','r'].forEach((k,ki)=>{const box=document.createElement('div');box.className='sblk';box.style.width=(W[k]*(c+g))+'px';box.style.justifyContent=k==='l'?'flex-end':k==='r'?'flex-start':'center';
+      const s=d[k];if(s)for(let n=s[0];n<=s[1];n++)box.appendChild(cell(n));row.appendChild(box);if(ki<2){const gp=document.createElement('b');gp.style.width=c+'px';row.appendChild(gp);}});
+    wrap.appendChild(row);
+    if(P.gapAfter===r){const sp=document.createElement('div');sp.style.height=(c*0.8)+'px';wrap.appendChild(sp);}
+  });
+  return wrap;
+}
+
+const R = n => Math.round(n * 100) / 100;
+const cardRect = () => document.getElementById('card').getBoundingClientRect();
+function rel(el) { const c = cardRect(), r = el.getBoundingClientRect(); return { x: R(r.left - c.left), y: R(r.top - c.top), w: R(r.width), h: R(r.height), right: R(r.right - c.left), bottom: R(r.bottom - c.top) }; }
+const baselineOf = el => rel(el.querySelector('.bl')).y;
+
+(async () => {
+  const schedule = await fetch('schedule.json', { cache: 'no-store' }).then(r => r.json());
+  const g = document.getElementById('grid');
+  ROLES.forEach(r => {
+    const c = document.createElement('div'); c.className = 'col';
+    c.innerHTML = `<div class="rk">${r.ko}</div><div class="re">${r.en}</div><div class="rl"></div>` +
+      r.actors.map((a, i) => {
+        const t = schedule.filter(s => s[r.key] === a).length;
+        return `<div class="cell" data-role="${r.key}" data-actor="${a}" data-total="${t}"><div class="ph" style="background-image:url(_recap_src/photos/p${r.p[i]}.jpg)"></div>
+ <div class="meta"><span class="nm">${a}</span><span class="ct"><span class="bl"></span><small>/ ${t}</small></span></div><div class="bar"><i style="width:0"></i></div></div>`;
+      }).join('');
+    g.appendChild(c);
+  });
+  ['1층', '2층'].forEach(f => {
+    const b = document.createElement('div'); b.className = 'mapb';
+    b.innerHTML = `<div class="hdr"><span class="k">${f === '1층' ? '1F' : '2F'}</span>${f === '1층' ? '<span class="stage">STAGE</span>' : ''}</div>`;
+    b.appendChild(seatMap(f, 10, 2.5)); document.getElementById('maps').appendChild(b);
+  });
+
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(im => im.decode().catch(() => {})));
+  // 사진(배경 그림)도 다 받은 뒤에 찍는다
+  await Promise.all(ROLES.flatMap(r => r.p).map(p => new Promise(ok => { const im = new Image(); im.onload = im.onerror = ok; im.src = `_recap_src/photos/p${p}.jpg`; })));
+
+  const roleKo = Object.fromEntries(ROLES.map(r => [r.key, r.ko]));
+  const B = { card: { w: 1200, h: 1500 }, scale: 2,
+    note: '_recap_bake.html 이 만든 자리표 — 손으로 고치지 말고 node scripts/bake_recap.mjs 로 다시 굽는다',
+    bakedAt: new Date().toISOString(), scheduleLength: schedule.length,
+    colors: { ink2: '#6E5F50', data: '#6B2A22', cream: '#ECE0CC', cream2: '#B9A68D', gold: '#C9A46A' },
+    seatPal: ['#8C7150', '#B8955F', '#E2C487'],   // 1회 · 2회 · 3회+
+    roles: ROLES.map(r => ({ key: r.key, ko: r.ko })), cells: [], seats: [] };
+
+  // 기간 — 가운데 맞춤 (시안의 글자 간격 .18em 포함 폭으로 가운데)
+  const ps = document.getElementById('period-sample'), pr = rel(ps);
+  B.period = { cx: R(pr.x + pr.w / 2), baseline: baselineOf(document.getElementById('period')), size: 22, spacing: R(22 * .18) };
+
+  // 배우별 숫자(오른쪽 끝 = '/ 전체' 왼쪽 - 2px) · 막대
+  document.querySelectorAll('.cell').forEach(cell => {
+    const small = cell.querySelector('.ct small'), bar = rel(cell.querySelector('.bar'));
+    B.cells.push({ role: cell.dataset.role, roleKo: roleKo[cell.dataset.role], actor: cell.dataset.actor, total: +cell.dataset.total,
+      right: R(rel(small).x - 2), baseline: baselineOf(cell.querySelector('.ct')), size: 28,
+      bar: { x: bar.x, y: bar.y, w: bar.w, h: bar.h } });
+  });
+
+  // TOTAL — 숫자 왼쪽 끝·바닥선, '회' 는 숫자 뒤 8px
+  const tot = document.getElementById('tot');
+  B.total = { x: rel(tot).x, baseline: baselineOf(tot), size: 112, unitSize: 30, gap: 8 };
+
+  // MOST SEEN — 오른쪽 맞춤. '배역 · 배우' + 10px + 횟수
+  const most = document.getElementById('most');
+  B.most = { right: rel(most).right, baseline: baselineOf(most), size: 22, numSize: 34, gap: 10 };
+
+  // 좌석 칸
+  document.querySelectorAll('.smap i').forEach(i => { const r = rel(i); B.seats.push([i.dataset.k, r.x, r.y, r.w, r.h]); });
+
+  window.BAKE = B;
+})();
+</script>
+</body>
+</html>

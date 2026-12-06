@@ -1,9 +1,10 @@
-const CACHE_NAME = 'widerstand2026-v17';
+const CACHE_NAME = 'widerstand2026-v18';   // v18: 정산판(recap.html, recap/) 추가 — 그림·글꼴은 네트워크 우선으로 받을 때 캐시된다
 const BASE = '/widerstand2026';
 
 const PRECACHE_URLS = [
   BASE + '/',
   BASE + '/index.html',
+  BASE + '/recap.html',
   BASE + '/manifest.json',
   BASE + '/icon-192.png',
   BASE + '/apple-touch-icon.png',
