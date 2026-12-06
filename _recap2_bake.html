@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>정산판 v2 굽기 (배포 안 됨)</title>
+<!--
+  정산판 v2(recap2.html, EID ARCHIVE CARD)의 '변하지 않는 부분'을 그림으로 굽는 틀. 배포되지 않는다(_ 접두사).
+  scripts/bake_recap2.mjs 가 이 페이지를 headless Edge 로 2배로 열어
+    recap2/img/static.jpg — 책상·카드 배경·꽃·머리글(부제·공연 기간 포함)·메타 칸·표 선과 라벨·배역명·사진·배우 이름·'/ 전체'·빈 막대·
+                            TOTAL·SHELF·1F/2F·STAGE·빈 좌석·MOST SEEN 라벨·숫자 빠진 도장 (2400×3000)
+    recap2/layout.json    — 숫자·막대·좌석 색·도장 숫자·MOST SEEN 값처럼 바뀌는 것을 그릴 자리 + 그림 버전 해시
+  를 만든다. recap2.html 은 그 위에 바뀌는 것만 canvas 로 그린다.
+  디자인 원본: _recap_design/recap-wd-C7.html (승인안). 이 틀은 그 시안의 CSS·배치를 그대로 쓰고,
+  바뀌는 글자는 같은 자리에 숨긴 채(visibility:hidden) 두어 바닥선·시작 좌표만 잰다.
+  부제의 기간은 관람일이 아니라 공연 기간(2026-07-23 ~ 10-11, 연도는 극 중 1938)이라 그림에 굽는다.
+
+  다시 굽기: 사진(_recap_src/photos, v1 과 같이 씀)·스케줄(schedule.json → '/ 전체')·배우가 바뀌면
+      node scripts/bake_recap2.mjs
+  배우가 새로 들어오면 부분 글꼴에 이름 글자가 없을 수 있다 — python scripts/make_recap2_fonts.py 로 다시 자른다.
+-->
+<style>
+@font-face { font-family: 'Courier Prime'; src: url('recap2/fonts/CourierPrime-Regular.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Courier Prime'; src: url('recap2/fonts/CourierPrime-Bold.woff2') format('woff2'); font-weight: 700; }
+@font-face { font-family: 'Special Elite'; src: url('recap2/fonts/SpecialElite-Regular.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Gowun Batang'; src: url('recap2/fonts/GowunBatang-Regular.woff2') format('woff2'); font-weight: 400; }
+
+/* ── 여기부터 시안(recap-wd-C7.html) CSS 그대로 (배경 그림 경로만 _recap2_src) ── */
+:root{--card:#EEE6D8;--rule:#CDBDA8;--rule2:#B9A68F;--type:#2A2522;--type2:#6A5E55;--type3:#9C8F84;--data:#8A4A40;--back:#3A2B24;}
+body{margin:0;background:#555}
+#card{width:1200px;height:1500px;position:relative;overflow:hidden;background:url(_recap2_src/bg.jpg) 0 0/1200px 1500px;font-family:'Courier Prime';color:var(--type)}
+.hd{position:absolute;left:100px;right:100px;top:82px;display:flex;justify-content:space-between;align-items:flex-start}
+.ttl{font:700 50px/1 'Courier Prime';letter-spacing:.04em}
+.sub{font:400 18px 'Gowun Batang';color:var(--type2);margin-top:12px;letter-spacing:.1em}
+.meta{border:1px solid var(--rule2);width:330px}
+.meta div{display:flex;border-top:1px solid var(--rule)}.meta div:first-child{border-top:0}
+.meta span{font:400 11px 'Courier Prime';letter-spacing:.2em;color:var(--type2);width:88px;padding:9px 0 0 10px;border-right:1px solid var(--rule)}
+.meta b{font:400 22px 'Special Elite';padding:6px 12px;letter-spacing:.08em}
+.th{position:absolute;left:100px;right:100px;top:188px;display:flex;border-top:2px solid var(--type);border-bottom:1px solid var(--rule2);height:30px;align-items:center;font:400 11px 'Courier Prime';letter-spacing:.24em;color:var(--type2)}
+.th .a{width:214px;padding-left:4px}.th .b{flex:1;padding-left:16px}
+.rows{position:absolute;left:100px;right:100px;top:219px}
+.row{display:flex;border-bottom:1px solid var(--rule);height:140px}
+.rn{width:214px;padding:20px 0 0 4px;border-right:1px solid var(--rule)}
+.rn .en{font:700 21px 'Courier Prime'}
+.rn .ko{font:400 15px 'Gowun Batang';color:var(--type2);margin-top:6px}
+.acts{flex:1;display:grid;grid-template-columns:repeat(3,1fr)}
+.act{display:flex;gap:14px;padding:8px 0 0 14px;border-right:1px dashed var(--rule)}.act:last-child{border-right:0}
+.ph{width:104px;height:124px;background-size:178%;background-position:50% 12%;filter:sepia(.25) saturate(.75);box-shadow:0 0 0 1px rgba(42,37,34,.25)}
+.info{display:flex;flex-direction:column;padding-top:6px;flex:1;padding-right:12px}
+.nm{font:400 17px 'Gowun Batang';white-space:nowrap}
+.ct{font:700 42px/1 'Courier Prime';color:var(--data);margin-top:26px}
+.ct small{font:400 15px 'Courier Prime';color:var(--type3);margin-left:4px}
+.bar{height:2px;background:rgba(42,37,34,.12);margin-top:8px}.bar i{display:block;height:2px;background:var(--data)}
+.low{position:absolute;left:100px;width:880px;top:1072px;height:220px;display:flex;gap:36px}
+.lk{font:400 11px 'Courier Prime';letter-spacing:.24em;color:var(--type2);margin-bottom:10px}
+.stampbox{width:200px;position:relative}
+.maps{display:flex;gap:40px}
+.smap .srow{display:flex;align-items:center;height:12.5px}
+.smap .slab{width:16px;font:11px 'Courier Prime';color:var(--type3)}
+.smap .sblk{display:flex}
+.smap i{width:10px;height:10px;margin-right:2.5px;border-radius:1px}
+.smap b{display:block}
+.stage{height:14px;margin:0 0 8px 16px;border-bottom:1px solid var(--rule2);font:400 10px/14px 'Courier Prime';letter-spacing:.4em;text-align:center;color:var(--type3)}
+.ms{position:absolute;left:336px;width:306px;top:172px;flex-direction:column;gap:8px!important;border-top:1px solid var(--rule2);padding-top:14px;display:flex;align-items:baseline;gap:16px}
+.ms .v{font:400 20px 'Gowun Batang'}.ms .v em{font:700 26px 'Courier Prime';color:var(--data);font-style:normal;margin-left:10px}
+.fl2{position:absolute;pointer-events:none;filter:saturate(.75) sepia(.15) drop-shadow(0 1px 1px rgba(40,25,15,.22))}
+.stamp{position:absolute;left:-14px;top:10px;transform:scale(1.1);transform-origin:0 0}
+/* ── 시안 CSS 끝 ── */
+
+/* 굽기 전용: 바뀌는 글자는 자리만 차지하고 그리지 않는다. .bl = 바닥선 표시(높이 0 인라인 블록의 아래 = 글자 바닥선) */
+.hide{visibility:hidden}
+.bl{display:inline-block;width:0;height:0;vertical-align:baseline}
+</style>
+</head>
+<body>
+<div id="card">
+ <div class="hd"><div><div class="ttl">EID ARCHIVE CARD</div><div class="sub">MUSICAL WIDERSTAND 2026 · 1938.07.23 ~ 1938.10.11</div></div>
+  <div class="meta"><div><span>TITLE</span><b>WIDERSTAND</b></div><div><span>NUMBER</span><b>036.712.F</b></div></div></div>
+ <div class="th"><div class="a">BORROWER'S NAME</div><div class="b">CHECKED OUT · 대출 횟수</div></div>
+ <div class="rows" id="rows"></div>
+ <div class="low">
+  <div class="stampbox"><div class="lk">TOTAL</div>
+   <div class="stamp" id="stampbox"></div></div>
+  <div style="flex:1;position:relative"><div class="lk">SHELF · 좌석</div><div class="maps" id="maps"></div>
+   <div class="ms"><span class="lk" style="margin:0">MOST SEEN</span><span class="v" id="most"><span class="bl"></span><span class="hide">아벨 루터 · 이한솔<em>15</em></span></span></div></div>
+ </div>
+ <!-- 꽃 — 시안에선 #card 밖(같은 0,0 기준)이었다. 굽는 그림은 1200×1500 으로 잘리므로 안에 둬도 같다 -->
+ <img class="fl2" src="_recap2_src/flower1.png" style="left:972px;top:1220px;height:270px;transform:rotate(-70deg)">
+ <img class="fl2" src="_recap2_src/pt1_9.png" style="left:872px;top:1352px;width:22px;transform:rotate(-55deg)">
+ <img class="fl2" src="_recap2_src/pt1_11.png" style="left:770px;top:1440px;width:18px;transform:rotate(40deg)">
+</div>
+<script src="_recap2_src/stamps.js"></script>
+<script>
+// 배역·배우·사진 — v1(_recap_bake.html)·시안 demo.js 와 같음. 사진 순서 = 배우 순서
+const ROLES = [
+  { key:'magnus',  ko:'매그너스 볼커',   en:'Magnus Volker',     actors:['최석진','한상훈','황순종'], p:[167,168,169] },
+  { key:'abel',    ko:'아벨 루터',       en:'Abel Luther',       actors:['박정원','이한솔','강병훈'], p:[170,171,172] },
+  { key:'fredrick',ko:'프레드릭 칼',     en:'Friederich Kahl',   actors:['김도현','김방언','김준식'], p:[173,174,175] },
+  { key:'hagen',   ko:'하겐 악스만',     en:'Hagen Axmann',      actors:['조모세','김지웅','황건우'], p:[176,177,178] },
+  { key:'jasper',  ko:'재스퍼 뮐러',     en:'Jasper Müller',     actors:['김태환','최기정','김도민'], p:[179,180,181] },
+  { key:'claire',  ko:'라인하르트 클레어', en:'Reinhardt Klehr',  actors:['김보현','이형훈','고철순'], p:[182,183,184] },
+];
+// 좌석 배치 — index.html 의 SEAT_PLAN 과 같아야 한다
+const SEAT_PLAN = {
+  '1층': { rows:['A','B','C','D','F','G','H','I','J','K','L','M','N'], gapAfter:'D', def:{
+    A:{l:[1,4],m:[5,16],r:[17,20]},B:{l:[1,4],m:[5,16],r:[17,20]},C:{l:[1,4],m:[5,16],r:[17,20]},D:{l:[1,4],m:[5,15],r:[16,19]},
+    F:{l:null,m:[1,12],r:[13,16]},G:{l:[1,1],m:[2,13],r:[14,17]},H:{l:[1,1],m:[2,13],r:[14,17]},I:{l:[1,1],m:[2,13],r:[14,17]},
+    J:{l:[1,4],m:[5,16],r:[17,20]},K:{l:[1,4],m:[5,16],r:[17,20]},L:{l:[1,4],m:[5,16],r:[17,20]},M:{l:[1,4],m:[5,16],r:[17,20]},N:{l:[1,8],m:null,r:[9,19]} } },
+  '2층': { rows:['B','C','D','E','F','G'], gapAfter:null, def:{
+    B:{l:[1,5],m:[6,14],r:[15,18]},C:{l:[1,4],m:[5,13],r:[14,17]},D:{l:[1,4],m:[5,13],r:[14,17]},E:{l:[1,4],m:[5,13],r:[14,17]},F:{l:[1,4],m:[5,13],r:[14,17]},G:{merged:[1,17]} } }
+};
+const EMPTY_SEAT = 'rgba(42,37,34,.10)';   // 시안 cols[0]
+
+// 좌석도 (시안 demo.js seatMap 그대로 — 빈 칸만 그리고 각 칸에 data-k 를 단다)
+function seatMap(floor, c, g){
+  const P=SEAT_PLAN[floor]; const wrap=document.createElement('div'); wrap.className='smap';
+  const sec=(k)=>{let m=0;P.rows.forEach(r=>{const d=P.def[r];if(d.merged||!d.m)return;const s=d[k];if(s)m=Math.max(m,s[1]-s[0]+1);});return m;};
+  const W={l:sec('l'),m:sec('m'),r:sec('r')};
+  P.rows.forEach(r=>{
+    const row=document.createElement('div');row.className='srow';
+    const lab=document.createElement('span');lab.className='slab';lab.textContent=r;row.appendChild(lab);
+    const d=P.def[r];
+    const cell=(n)=>{const e=document.createElement('i');e.dataset.k=`${floor}-${r}-${n}`;e.style.background=EMPTY_SEAT;return e;};
+    if(!d.merged&&!d.m){const box=document.createElement('div');box.className='sblk';box.style.width=((W.l+W.m+W.r)*(c+g)+2*c)+'px';box.style.justifyContent='center';for(let n=d.l[0];n<=d.l[1];n++)box.appendChild(cell(n));const gp=document.createElement('b');gp.style.width=c+'px';box.appendChild(gp);for(let n=d.r[0];n<=d.r[1];n++)box.appendChild(cell(n));row.appendChild(box);}
+    else if(d.merged){const box=document.createElement('div');box.className='sblk';box.style.width=((W.l+W.m+W.r)*(c+g)+2*c)+'px';box.style.justifyContent='center';for(let n=d.merged[0];n<=d.merged[1];n++)box.appendChild(cell(n));row.appendChild(box);}
+    else ['l','m','r'].forEach((k,ki)=>{const box=document.createElement('div');box.className='sblk';box.style.width=(W[k]*(c+g))+'px';box.style.justifyContent=k==='l'?'flex-end':k==='r'?'flex-start':'center';
+      const s=d[k];if(s)for(let n=s[0];n<=s[1];n++)box.appendChild(cell(n));row.appendChild(box);if(ki<2){const gp=document.createElement('b');gp.style.width=c+'px';row.appendChild(gp);}});
+    wrap.appendChild(row);
+    if(P.gapAfter===r){const sp=document.createElement('div');sp.style.height=(c*0.8)+'px';wrap.appendChild(sp);}
+  });
+  return wrap;
+}
+
+const R = n => Math.round(n * 100) / 100;
+const cardRect = () => document.getElementById('card').getBoundingClientRect();
+function rel(el) { const c = cardRect(), r = el.getBoundingClientRect(); return { x: R(r.left - c.left), y: R(r.top - c.top), w: R(r.width), h: R(r.height), right: R(r.right - c.left), bottom: R(r.bottom - c.top) }; }
+const blOf = el => rel(el.classList.contains('bl') ? el : el.querySelector('.bl'));
+
+(async () => {
+  const schedule = await fetch('schedule.json', { cache: 'no-store' }).then(r => r.json());
+  const rows = document.getElementById('rows');
+  ROLES.forEach(r => {
+    const d = document.createElement('div'); d.className = 'row';
+    d.innerHTML = `<div class="rn"><div class="en">${r.en}</div><div class="ko">${r.ko}</div></div><div class="acts">` +
+      r.actors.map((a, i) => {
+        const t = schedule.filter(s => s[r.key] === a).length;
+        return `<div class="act" data-role="${r.key}" data-actor="${a}" data-total="${t}"><div class="ph" style="background-image:url(_recap_src/photos/p${r.p[i]}.jpg)"></div><div class="info"><div class="nm">${a}</div><div class="ct"><span class="bl"></span><span class="hide">00</span><small>/ ${t}</small></div><div class="bar"><i style="width:0"></i></div></div></div>`;
+      }).join('') + '</div>';
+    rows.appendChild(d);
+  });
+  // 도장 — 숫자만 빼고 (고리·둥근 글자·별·사브르·TIMES 는 그림으로)
+  document.getElementById('stampbox').innerHTML = stamp('d', '', { seed: 5 });
+  ['1층', '2층'].forEach(f => {
+    const b = document.createElement('div'); b.innerHTML = `<div class="lk">${f === '1층' ? '1F' : '2F'}</div>`;
+    const s = document.createElement('div'); s.className = 'stage'; s.textContent = f === '1층' ? 'STAGE' : '';
+    if (f !== '1층') s.style.borderBottomColor = 'transparent';
+    b.appendChild(s); b.appendChild(seatMap(f, 10, 2.5)); document.getElementById('maps').appendChild(b);
+  });
+
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(im => im.decode().catch(() => {})));
+  await Promise.all(['_recap2_src/bg.jpg', ...ROLES.flatMap(r => r.p).map(p => `_recap_src/photos/p${p}.jpg`)]
+    .map(src => new Promise(ok => { const im = new Image(); im.onload = im.onerror = ok; im.src = src; })));
+
+  const roleKo = Object.fromEntries(ROLES.map(r => [r.key, r.ko]));
+  const B = { card: { w: 1200, h: 1500 }, scale: 2,
+    note: '_recap2_bake.html 이 만든 자리표 — 손으로 고치지 말고 node scripts/bake_recap2.mjs 로 다시 굽는다',
+    bakedAt: new Date().toISOString(), scheduleLength: schedule.length,
+    colors: { type: '#2A2522', type2: '#6A5E55', data: '#8A4A40' },
+    seatPal: ['#C99A8E', '#A96A5E', '#8A4A40'],   // 1회 · 2회 · 3회+ (시안 cols[1..3])
+    roles: ROLES.map(r => ({ key: r.key, ko: r.ko })), cells: [], seats: [] };
+
+  // 배우별 숫자(두 자리, 왼쪽 끝 = .ct 시작) · 막대
+  document.querySelectorAll('.act').forEach(act => {
+    const ct = blOf(act.querySelector('.ct')), bar = rel(act.querySelector('.bar'));
+    B.cells.push({ role: act.dataset.role, roleKo: roleKo[act.dataset.role], actor: act.dataset.actor, total: +act.dataset.total,
+      x: ct.x, baseline: ct.y, size: 42, bar: { x: bar.x, y: bar.y, w: bar.w, h: bar.h } });
+  });
+
+  // 도장 숫자 — 도장 SVG(200×200)의 자리·배율. 그 안에서 rotate(-9 100 100) 뒤 (100,131) 가운데, 54px 굵게
+  const svg = rel(document.querySelector('#stampbox svg'));
+  B.stamp = { x: svg.x, y: svg.y, k: R(svg.w / 200 * 1000) / 1000, rot: -9, cx: 100, cy: 100, tx: 100, ty: 131, size: 54, alpha: .93,
+    mask: [[0, .62], [.55, .95], [1, 1]],   // 도장 SVG 의 비스듬한 마스크(0,0 → 200,200)
+    maxW: 120 };                           // 안쪽 고리(지름 134) 안에 들어가게
+
+  // MOST SEEN — '배역 · 배우' + 10px + 횟수 (왼쪽 맞춤). 오른쪽 꽃에 닿지 않게 폭을 넘으면 줄인다
+  const most = blOf(document.getElementById('most'));
+  B.most = { x: most.x, baseline: most.y, size: 20, numSize: 26, gap: 10, maxW: 248 };
+
+  // 좌석 칸
+  document.querySelectorAll('.smap i').forEach(i => { const r = rel(i); B.seats.push([i.dataset.k, r.x, r.y, r.w, r.h]); });
+
+  window.BAKE = B;
+})();
+</script>
+</body>
+</html>

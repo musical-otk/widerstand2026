@@ -20,6 +20,10 @@ body { font-family: 'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', sans-s
 .btn:disabled { opacity: .5; cursor: default; }
 .btn.ghost { background: none; border: 1.5px solid var(--border); color: var(--text); padding: 6.5px 12.5px; }
 .btn[hidden] { display: none; }
+.ver { display: flex; gap: 6px; align-items: center; justify-content: flex-end; padding: 10px 16px 0; font-size: 12px; color: var(--text3); }
+.ver a, .ver b { padding: 3px 8px; border-radius: 6px; text-decoration: none; }
+.ver a { color: var(--text2); border: 1px solid var(--border); background: var(--bg2); }
+.ver b { color: #fff; background: var(--accent); font-weight: 700; }
 .stage { padding: 16px; }
 /* 카드 = 2배 크기 canvas 한 장 (1200×1500 → 2400×3000). 화면에서는 폭에 맞춰 줄이기만 한다 (저장본과 같은 그림) */
 #card { display: block; width: 100%; max-width: 720px; height: auto; aspect-ratio: 4 / 5; margin: 0 auto; background: #E8DCC6;
@@ -33,18 +37,18 @@ body { font-family: 'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', sans-s
   <button class="btn ghost" id="btn-share" hidden disabled>공유</button>
   <button class="btn" id="btn-save" disabled>이미지 저장</button>
 </div>
+<nav class="ver" aria-label="정산판 디자인">정산판 디자인 <b aria-current="page">v1</b><a href="recap2.html">v2</a></nav>
 <div class="stage"><canvas id="card" width="2400" height="3000" aria-label="비더슈탄트 정산판"></canvas></div>
 <div class="msg" id="msg">기록을 불러오는 중…</div>
 
 <script>
-// 정산판 = 구운 그림(recap/img/static.jpg) + 그 위에 바뀌는 것(기간·숫자·막대·좌석 색·TOTAL·MOST SEEN)만 canvas 로.
-// 사진·이름·'/ 전체'·빈 좌석·라벨은 전부 그림이라 휴대폰 글꼴·CSS 지원과 상관없이 같게 나온다.
+// 정산판 = 구운 그림(recap/img/static.jpg) + 그 위에 바뀌는 것(숫자·막대·좌석 색·TOTAL·MOST SEEN)만 canvas 로.
+// 공연 기간(1938. 07. 23 — 1938. 10. 11)·사진·이름·'/ 전체'·빈 좌석·라벨은 전부 그림이라 휴대폰 글꼴·CSS 지원과 상관없이 같게 나온다.
 // 그림과 자리표(recap/layout.json)는 _recap_bake.html + scripts/bake_recap.mjs 로 만든다.
 
 // ═══ 바꿀 일이 있으면 여기만 ═══
 const APP_PREFIX = 'wider_';           // index.html 의 APP_PREFIX 와 같아야 한다
 const FILE_NAME  = '비더슈탄트_정산판';
-const STORY_YEAR = '1938';             // 기간은 극 중 연도로 적는다 (시안)
 // ════════════════════════════════
 
 const $ = id => document.getElementById(id);
@@ -59,7 +63,7 @@ async function getJson(name, fallback) {
 const loadImage = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error(src)); im.src = src; });
 
 // 글꼴은 FontFace 로 직접 받는다 (필요한 글자만 자른 OFL 글꼴). 5초 안에 못 받으면 같은 자리에 대체 글꼴로 그린다
-const FONTS = [['RGowun', 'GowunBatang-Regular', '400'], ['RGaramond', 'EBGaramond-Medium', '500'], ['RCormorant', 'CormorantGaramond-Medium', '500']];
+const FONTS = [['RGowun', 'GowunBatang-Regular', '400'], ['RGaramond', 'EBGaramond-Medium', '500']];
 function loadFonts() {
   const all = Promise.allSettled(FONTS.map(([fam, file, w]) =>
     new FontFace(fam, `url(recap/fonts/${file}.woff2) format("woff2")`, { weight: w }).load().then(f => { document.fonts.add(f); return fam; })));
@@ -68,7 +72,6 @@ function loadFonts() {
 const F = {
   gowun: px => `400 ${px}px RGowun, 'Gowun Batang', 'AppleMyungjo', 'Batang', serif`,
   gar:   px => `500 ${px}px RGaramond, 'EB Garamond', Georgia, 'Times New Roman', serif`,
-  cor:   px => `500 ${px}px RCormorant, 'Cormorant Garamond', Georgia, 'Times New Roman', serif`,
 };
 
 // 정산에 넣을 기록 — 통계 탭과 같은 기준(양도 제외)에 미정(isBooked:false)도 뺀다
@@ -86,8 +89,6 @@ function topByFirstReach(keysPerRecord) {
   }
   return best;
 }
-// 2026-07-25 → 1938. 07. 25
-const storyDate = d => `${STORY_YEAR}. ${d.slice(5, 7)}. ${d.slice(8, 10)}`;
 
 function compute(L, schedule, records) {
   const roleKeys = L.roles.map(r => r.key);
@@ -108,28 +109,11 @@ function compute(L, schedule, records) {
   };
 }
 
-// 글자 간격 — canvas letterSpacing 이 되면 그걸로, 안 되면 한 글자씩 (CSS 처럼 글자마다 뒤에 간격)
-function spacedWidth(g, s, sp) {
-  if ('letterSpacing' in g) { g.letterSpacing = sp + 'px'; const w = g.measureText(s).width; g.letterSpacing = '0px'; return w; }
-  return [...s].reduce((w, ch) => w + g.measureText(ch).width + sp, 0);
-}
-function drawSpaced(g, s, x, y, sp) {
-  if ('letterSpacing' in g) { g.letterSpacing = sp + 'px'; g.fillText(s, x, y); g.letterSpacing = '0px'; return; }
-  for (const ch of s) { g.fillText(ch, x, y); x += g.measureText(ch).width + sp; }
-}
-
 function draw(g, L, base, d) {
   const C = L.colors;
   g.setTransform(L.scale, 0, 0, L.scale, 0, 0);
   g.drawImage(base, 0, 0, L.card.w, L.card.h);
   g.textBaseline = 'alphabetic';
-
-  // 기간 (첫 관람 — 마지막 관람, 연도는 극 중 1938)
-  if (d.n) {
-    const P = L.period, s = d.first === d.last ? storyDate(d.first) : storyDate(d.first) + ' — ' + storyDate(d.last);
-    g.font = F.cor(P.size); g.fillStyle = C.ink2; g.textAlign = 'left';
-    drawSpaced(g, s, P.cx - spacedWidth(g, s, P.spacing) / 2, P.baseline, P.spacing);
-  }
 
   // 배우별 숫자 + 막대 (막대 = 그 배우가 그 배역으로 서는 전체 회차 중 본 비율). 0회는 비운다
   g.font = F.gar(28); g.textAlign = 'right'; g.fillStyle = C.data;

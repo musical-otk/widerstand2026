@@ -6,8 +6,8 @@
 <!--
   정산판(recap.html)의 '변하지 않는 부분'을 그림으로 굽는 틀. 배포되지 않는다(_ 접두사).
   scripts/bake_recap.mjs 가 이 페이지를 headless Edge 로 2배로 열어
-    recap/img/static.jpg — 배경·머리 글귀·로고·배역명·사진·배우 이름·'/ 전체'·빈 막대·TOTAL·1F/2F·STAGE·빈 좌석·MOST SEEN 라벨·바닥 글귀 (2400×3000)
-    recap/layout.json    — 기간·숫자·막대·좌석 색·TOTAL·MOST SEEN 값처럼 바뀌는 것을 그릴 자리 + 그림 버전 해시
+    recap/img/static.jpg — 배경·머리 글귀·로고·공연 기간(1938. 07. 23 — 1938. 10. 11, 관람일과 상관없는 고정 글귀)·배역명·사진·배우 이름·'/ 전체'·빈 막대·TOTAL·1F/2F·STAGE·빈 좌석·MOST SEEN 라벨·바닥 글귀 (2400×3000)
+    recap/layout.json    — 숫자·막대·좌석 색·TOTAL·MOST SEEN 값처럼 바뀌는 것을 그릴 자리 + 그림 버전 해시
   를 만든다. recap.html 은 그 위에 바뀌는 것만 canvas 로 그린다.
   디자인 원본: _recap_design/recap-wd-A2.html (승인안). 이 틀은 그 시안의 CSS·배치를 그대로 쓰고,
   바뀌는 글자는 같은 자리에 숨긴 채(visibility:hidden) 두어 바닥선·끝 좌표만 잰다.
@@ -76,7 +76,7 @@ body{margin:0;background:#555}
  <div class="head">
   <div class="tag"><b>⚔</b>선택의 검을 들어<b>⚔</b></div>
   <img class="logo" src="_recap_src/logo.png">
-  <div class="period" id="period"><span class="bl"></span><span class="hide" id="period-sample">1938. 07. 25 — 1938. 10. 11</span></div>
+  <div class="period">1938. 07. 23 — 1938. 10. 11</div>
  </div>
  <div class="grid" id="grid"></div>
  <div class="band"><div class="wm">Widerstand</div>
@@ -162,10 +162,6 @@ const baselineOf = el => rel(el.querySelector('.bl')).y;
     colors: { ink2: '#6E5F50', data: '#6B2A22', cream: '#ECE0CC', cream2: '#B9A68D', gold: '#C9A46A' },
     seatPal: ['#8C7150', '#B8955F', '#E2C487'],   // 1회 · 2회 · 3회+
     roles: ROLES.map(r => ({ key: r.key, ko: r.ko })), cells: [], seats: [] };
-
-  // 기간 — 가운데 맞춤 (시안의 글자 간격 .18em 포함 폭으로 가운데)
-  const ps = document.getElementById('period-sample'), pr = rel(ps);
-  B.period = { cx: R(pr.x + pr.w / 2), baseline: baselineOf(document.getElementById('period')), size: 22, spacing: R(22 * .18) };
 
   // 배우별 숫자(오른쪽 끝 = '/ 전체' 왼쪽 - 2px) · 막대
   document.querySelectorAll('.cell').forEach(cell => {

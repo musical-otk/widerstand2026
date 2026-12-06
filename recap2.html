@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>비더슈탄트 정산판</title>
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#8B6B28">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+/* 조작부(바·버튼)는 앱(index.html :root)과 같은 팔레트. 카드는 그림이라 테마와 상관없다 */
+:root { --bg:#F5F5F3;--bg2:#FFFFFF;--bg3:#EBEBEB;--border:#E0DADA;--text:#2C2018;--text2:#6B5547;--text3:#A08878;--accent:#9B7B5A; }
+[data-theme="dark"] { --bg:#0A0A0A;--bg2:#141414;--bg3:#1E1E1E;--border:#2E2E2E;--text:#F0E8DF;--text2:#B89A88;--text3:#7A6454;--accent:#C09870; }
+body { font-family: 'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+.tools { position: sticky; top: 0; z-index: 5; background: var(--bg2); border-bottom: 1px solid var(--border); padding: 10px 14px;
+         display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+.tools a { color: var(--text2); text-decoration: none; font-size: 13px; margin-right: auto; }
+.btn { border: 0; background: var(--accent); color: #fff; font-weight: 600; border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; font-family: inherit; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.ghost { background: none; border: 1.5px solid var(--border); color: var(--text); padding: 6.5px 12.5px; }
+.btn[hidden] { display: none; }
+.ver { display: flex; gap: 6px; align-items: center; justify-content: flex-end; padding: 10px 16px 0; font-size: 12px; color: var(--text3); }
+.ver a, .ver b { padding: 3px 8px; border-radius: 6px; text-decoration: none; }
+.ver a { color: var(--text2); border: 1px solid var(--border); background: var(--bg2); }
+.ver b { color: #fff; background: var(--accent); font-weight: 700; }
+.stage { padding: 16px; }
+/* 카드 = 2배 크기 canvas 한 장 (1200×1500 → 2400×3000). 화면에서는 폭에 맞춰 줄이기만 한다 (저장본과 같은 그림) */
+#card { display: block; width: 100%; max-width: 720px; height: auto; aspect-ratio: 4 / 5; margin: 0 auto; background: #3A2B24;
+        border-radius: 4px; box-shadow: 0 2px 14px rgba(44,32,24,0.12); }
+.msg { text-align: center; color: var(--text3); font-size: 13px; padding: 0 16px 24px; min-height: 1.6em; }
+</style>
+</head>
+<body>
+<div class="tools">
+  <a href="./">‹ 앱으로</a>
+  <button class="btn ghost" id="btn-share" hidden disabled>공유</button>
+  <button class="btn" id="btn-save" disabled>이미지 저장</button>
+</div>
+<nav class="ver" aria-label="정산판 디자인">정산판 디자인 <a href="recap.html">v1</a><b aria-current="page">v2</b></nav>
+<div class="stage"><canvas id="card" width="2400" height="3000" aria-label="비더슈탄트 정산판"></canvas></div>
+<div class="msg" id="msg">기록을 불러오는 중…</div>
+
+
+<script>
+// 정산판 v2(EID ARCHIVE CARD) = 구운 그림(recap2/img/static.jpg) + 그 위에 바뀌는 것(숫자·막대·좌석 색·도장 숫자·MOST SEEN)만 canvas 로.
+// 부제의 공연 기간(1938.07.23 ~ 1938.10.11)은 관람일과 상관없는 고정 글귀라 그림에 구워 있다.
+// 기록 읽기·세기는 v1(recap.html)과 똑같다. 그림과 자리표(recap2/layout.json)는 _recap2_bake.html + scripts/bake_recap2.mjs 로 만든다.
+
+// ═══ 바꿀 일이 있으면 여기만 ═══
+const APP_PREFIX = 'wider_';           // index.html 의 APP_PREFIX 와 같아야 한다
+const FILE_NAME  = '비더슈탄트_정산판';
+const DIR        = 'recap2';
+// ════════════════════════════════
+
+const $ = id => document.getElementById(id);
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(APP_PREFIX + k)) ?? d; } catch { return d; } };
+try { if (lsGet('settings', {}).darkMode) document.documentElement.setAttribute('data-theme', 'dark'); } catch {}
+
+async function getJson(name, fallback) {
+  try { const r = await fetch(name, { cache: 'no-cache' }); if (r.ok) return await r.json(); } catch {}
+  return fallback;
+}
+const loadImage = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error(src)); im.src = src; });
+
+// 글꼴은 FontFace 로 직접 받는다. 5초 안에 못 받으면 같은 자리에 대체 글꼴로 그린다 (Courier 류는 고정폭이라 자리가 거의 같다)
+const FONTS = [['RGowun2', 'GowunBatang-Regular', '400'], ['RCourier2', 'CourierPrime-Bold', '700']];
+function loadFonts() {
+  const all = Promise.allSettled(FONTS.map(([fam, file, w]) =>
+    new FontFace(fam, `url(${DIR}/fonts/${file}.woff2) format("woff2")`, { weight: w }).load().then(f => { document.fonts.add(f); return fam; })));
+  return Promise.race([all, new Promise(r => setTimeout(() => r([]), 5000))]);
+}
+const F = {
+  gowun:   px => `400 ${px}px RGowun2, 'Gowun Batang', 'AppleMyungjo', 'Batang', serif`,
+  courier: px => `700 ${px}px RCourier2, 'Courier Prime', 'Courier New', Courier, monospace`,
+};
+
+// ── 기록 읽기·세기 (v1 과 같은 코드) ──
+function countedRecords() {
+  return lsGet('records', []).filter(r => r && r.date && r.status !== '양도' && r.isBooked !== false);
+}
+function topByFirstReach(keysPerRecord) {
+  const cnt = {}, reachedAt = {};
+  keysPerRecord.forEach((keys, i) => keys.forEach(k => { cnt[k] = (cnt[k] || 0) + 1; reachedAt[k + '#' + cnt[k]] = i; }));
+  let best = null;
+  for (const k of Object.keys(cnt)) {
+    const c = cnt[k], at = reachedAt[k + '#' + c];
+    if (!best || c > best.c || (c === best.c && at < best.at)) best = { k, c, at };
+  }
+  return best;
+}
+function compute(L, schedule, records) {
+  const roleKeys = L.roles.map(r => r.key);
+  const byKey = new Map((schedule || []).map(s => [s.date + '|' + s.time, s]));
+  const sorted = records.slice().sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  const casts = sorted.map(r => {
+    const s = byKey.get(r.date + '|' + r.time) || {}, c = {};
+    roleKeys.forEach(k => { c[k] = (r.castManual ? (r[k] || s[k]) : (s[k] || r[k])) || ''; });
+    return c;
+  });
+  const heat = {};
+  sorted.forEach(r => { if (r.seatFloor && r.seatZone && r.seatNumber) { const k = `${r.seatFloor}-${r.seatZone}-${r.seatNumber}`; heat[k] = (heat[k] || 0) + 1; } });
+  return {
+    n: sorted.length, heat, first: sorted[0]?.date, last: sorted[sorted.length - 1]?.date,
+    count: (role, actor) => casts.filter(c => c[role] === actor).length,
+    most: topByFirstReach(casts.map(c => roleKeys.filter(k => c[k]).map(k => k + '|' + c[k]))),
+  };
+}
+
+// 폭이 넘으면 글자 크기를 줄인다
+function fitSize(g, font, size, text, maxW) {
+  g.font = font(size); const w = g.measureText(text).width;
+  return w > maxW ? size * maxW / w : size;
+}
+
+// 도장 숫자 — 도장과 같은 회전·비스듬한 마스크로, 잉크 결은 작은 빈 점으로 가볍게 흉내 낸다 (따로 그려 붙여서 바탕은 안 지운다)
+function drawStampNumber(g, L, n) {
+  const S = L.stamp, px = Math.round(200 * S.k * L.scale);
+  const off = document.createElement('canvas'); off.width = off.height = px;
+  const o = off.getContext('2d');
+  const u = px / 200;
+  o.setTransform(u, 0, 0, u, 0, 0);
+  o.translate(S.cx, S.cy); o.rotate(S.rot * Math.PI / 180); o.translate(-S.cx, -S.cy);
+  const grad = o.createLinearGradient(0, 0, 200, 200);
+  const ink = L.colors.data, rgb = [1, 3, 5].map(i => parseInt(ink.slice(i, i + 2), 16)).join(',');
+  S.mask.forEach(([at, a]) => grad.addColorStop(at, `rgba(${rgb},${(a * S.alpha).toFixed(3)})`));
+  o.fillStyle = grad; o.textAlign = 'center'; o.textBaseline = 'alphabetic';
+  const txt = String(n);
+  o.font = F.courier(fitSize(o, F.courier, S.size, txt, S.maxW));
+  o.fillText(txt, S.tx, S.ty);
+  // 잉크 결 — 고정 시드라 같은 숫자는 늘 같은 모양
+  o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'destination-out';
+  let seed = 5 + n * 7919;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  for (let i = 0; i < 2600; i++) {
+    const x = rnd() * px, y = rnd() * px, r = (0.4 + rnd() * 1.1) * L.scale * 0.5;
+    o.fillStyle = `rgba(0,0,0,${(0.25 + rnd() * 0.6).toFixed(2)})`;
+    o.beginPath(); o.arc(x, y, r, 0, Math.PI * 2); o.fill();
+  }
+  g.drawImage(off, S.x, S.y, 200 * S.k, 200 * S.k);
+}
+
+function draw(g, L, base, d) {
+  const C = L.colors;
+  g.setTransform(L.scale, 0, 0, L.scale, 0, 0);
+  g.drawImage(base, 0, 0, L.card.w, L.card.h);
+  g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+
+  // 배우별 숫자(두 자리) + 막대 (그 배우가 그 배역으로 서는 전체 회차 중 본 비율). 0회는 비운다
+  g.font = F.courier(42); g.fillStyle = C.data;
+  for (const c of L.cells) {
+    const n = d.count(c.role, c.actor);
+    if (!n) continue;
+    g.fillText(String(n).padStart(2, '0'), c.x, c.baseline);
+    if (c.total) g.fillRect(c.bar.x, c.bar.y, c.bar.w * Math.min(1, n / c.total), c.bar.h);
+  }
+
+  // 좌석 — 1회 · 2회 · 3회+
+  for (const [k, x, y, w, h] of L.seats) {
+    const v = d.heat[k];
+    if (!v) continue;
+    g.fillStyle = L.seatPal[Math.min(v, 3) - 1];
+    if (g.roundRect) { g.beginPath(); g.roundRect(x, y, w, h, 1); g.fill(); } else g.fillRect(x, y, w, h);
+  }
+
+  // 도장 숫자 — 기록이 없어도 0
+  drawStampNumber(g, L, d.n);
+
+  // MOST SEEN — '배역 · 배우' + 횟수 (왼쪽 맞춤, 꽃에 닿지 않게 넘치면 줄임)
+  if (d.most) {
+    const M = L.most, [role, actor] = d.most.k.split('|');
+    const label = (L.roles.find(r => r.key === role)?.ko || role) + ' · ' + actor, num = String(d.most.c);
+    g.font = F.gowun(M.size); const lw = g.measureText(label).width;
+    g.font = F.courier(M.numSize); const nw = g.measureText(num).width;
+    const k = Math.min(1, M.maxW / (lw + M.gap + nw));
+    g.font = F.gowun(M.size * k); g.fillStyle = C.type; g.fillText(label, M.x, M.baseline);
+    g.font = F.courier(M.numSize * k); g.fillStyle = C.data; g.fillText(num, M.x + (lw + M.gap) * k, M.baseline);
+  }
+}
+
+// ── 저장 · 공유 ──
+const makeBlob = () => new Promise((ok, no) => $('card').toBlob(b => b ? ok(b) : no(new Error('toBlob')), 'image/png'));
+const localDate = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+async function saveImage() {
+  const b = $('btn-save'); b.disabled = true;
+  try {
+    const url = URL.createObjectURL(await makeBlob());
+    const a = document.createElement('a'); a.href = url; a.download = `${FILE_NAME}_${localDate()}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { $('msg').textContent = '이미지를 만들지 못했습니다'; console.error(e); }
+  b.disabled = false;
+}
+async function shareImage() {
+  const b = $('btn-share'); b.disabled = true;
+  try {
+    const file = new File([await makeBlob()], `${FILE_NAME}_${localDate()}.png`, { type: 'image/png' });
+    await navigator.share({ files: [file], title: '비더슈탄트 정산판' });
+  } catch (e) { if (e && e.name !== 'AbortError') { $('msg').textContent = '공유하지 못했습니다'; console.error(e); } }
+  b.disabled = false;
+}
+function canShareFiles() {
+  try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File([''], 'a.png', { type: 'image/png' })] })); }
+  catch { return false; }
+}
+
+async function init() {
+  // 자리표를 먼저 받고, 그림은 자리표에 적힌 버전으로 받는다 — 캐시에 남은 옛 그림과 새 자리표가 섞이지 않게
+  const fontsP = loadFonts();
+  const [L, schedule] = await Promise.all([getJson(DIR + '/layout.json', null), getJson('schedule.json', null)]);
+  const v = L && L.version ? '?v=' + L.version : '';
+  const [base] = await Promise.all([loadImage(DIR + '/img/static.jpg' + v).catch(() => null), fontsP]);
+  if (!L || !base) { $('msg').textContent = '정산판을 불러오지 못했습니다. 연결을 확인해 주세요.'; return; }
+  const d = compute(L, schedule || lsGet('schedule', []), countedRecords());
+  draw($('card').getContext('2d'), L, base, d);
+  $('msg').textContent = d.n ? '' : '아직 정산할 관람 기록이 없어요';
+  $('btn-save').disabled = false; $('btn-save').onclick = saveImage;
+  if (canShareFiles()) { const s = $('btn-share'); s.hidden = false; s.disabled = false; s.onclick = shareImage; }
+  window.RECAP_READY = true;
+}
+window.makeImage = () => $('card').toDataURL('image/png');
+init();
+</script>
+</body>
+</html>
